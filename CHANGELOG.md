@@ -5,6 +5,12 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [0.1.9] - 2026-12-08
+
+### Changed
+
+- Runners: GitHub runner 2.338.2 in the runner image and for new Windows installs (#20)
+
 ## [0.1.8] - 2026-10-18
 
 ### Changed
@@ -54,7 +60,8 @@ Internal changes only: 1 merged pull request.
 
 1 commit, without pull requests: [the history](https://github.com/cristiangirlea/self-hosted-ci/commits/v0.1.0).
 
-[Unreleased]: https://github.com/cristiangirlea/self-hosted-ci/compare/v0.1.8...HEAD
+[Unreleased]: https://github.com/cristiangirlea/self-hosted-ci/compare/v0.1.9...HEAD
+[0.1.9]: https://github.com/cristiangirlea/self-hosted-ci/compare/v0.1.8...v0.1.9
 [0.1.8]: https://github.com/cristiangirlea/self-hosted-ci/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/cristiangirlea/self-hosted-ci/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/cristiangirlea/self-hosted-ci/compare/v0.1.5...v0.1.6
