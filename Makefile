@@ -28,13 +28,13 @@ export PATH := $(PATH):$(LOCALAPPDATA)/Programs/lab-tools/bin:$(subst $() $(),:,
 # together, and the runner image is GitHub's runner plus build tools (runners/image/Dockerfile).
 ARC_VERSION    := 0.14.2
 ARC_CHART      := oci://ghcr.io/actions/actions-runner-controller-charts
-RUNNER_VERSION := 2.337.0
+RUNNER_VERSION := 2.338.2
 # Bumped whenever runners/image/Dockerfile changes: nodes keep an image they already pulled under
 # the same tag, so a rebuild needs a tag they have not seen.
-RUNNER_IMAGE   := ci-runner:$(RUNNER_VERSION)-3
-# Digests pin what the tags pointed at when they were checked (2026-09-30), so a re-pushed tag
-# cannot change the build. Update the version and the digest together.
-RUNNER_DIGEST  := sha256:e5496277be5d09bc968b3d64911b74e219ac4a3f2edce956a3ecf9271bea1ef4
+RUNNER_IMAGE   := ci-runner:$(RUNNER_VERSION)-1
+# Digests pin what the tags pointed at when they were checked (runner 2026-12-08, dind 2026-09-30),
+# so a re-pushed tag cannot change the build. Update the version and the digest together.
+RUNNER_DIGEST  := sha256:6d0b2d80d80f143f77dcb676e50920100bbb547e39e883454d57f45ab8c31300
 DIND_VERSION   := 29.2.1
 DIND_DIGEST    := sha256:68f6d9ab84623d1116c5432a3b924a07ee09960e6129ca1cb03ef14010588cb4
 # The one node CI runners use; `make runner-node` taints it so nothing else is scheduled there.
