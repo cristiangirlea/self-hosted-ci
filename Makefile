@@ -26,7 +26,7 @@ export PATH := $(PATH):$(LOCALAPPDATA)/Programs/lab-tools/bin:$(subst $() $(),:,
 
 # P2, CI runners. Versions pinned here and nowhere else: the controller and scale-set charts move
 # together, and the runner image is GitHub's runner plus build tools (runners/image/Dockerfile).
-ARC_VERSION    := 0.14.2
+ARC_VERSION    := 0.15.1
 ARC_CHART      := oci://ghcr.io/actions/actions-runner-controller-charts
 RUNNER_VERSION := 2.338.2
 # Bumped whenever runners/image/Dockerfile changes: nodes keep an image they already pulled under
@@ -160,10 +160,17 @@ verify: lint
 	@n=0; until curl -sS $(CURL_FLAGS) --resolve hello.$(DOMAIN):443:127.0.0.1 --cacert "$$(mkcert -CAROOT)/rootCA.pem" https://hello.$(DOMAIN)/ 2>/dev/null | head -4; do n=$$((n+1)); test $$n -le 15 || { echo "hello.$(DOMAIN) did not answer with the mkcert certificate within 30 s"; exit 1; }; sleep 2; done
 
 ## arc: install or upgrade the Actions Runner Controller (the operator; it needs no credentials).
+## Helm installs a chart's CRDs but never upgrades them, so the pinned chart's CRDs are applied first
+## (server-side, taking over the fields Helm set), from the same pulled archive the upgrade installs.
 arc:
 	@$(FLUX_OWNED); case "$$owned" in *" arc "*) echo "== arc: owned by a Flux HelmRelease, skipped (change it in git)"; exit 0;; esac; \
-	echo "== arc: helm upgrade --install (chart $(ARC_VERSION))"; \
-	$(HELM) upgrade --install arc $(ARC_CHART)/gha-runner-scale-set-controller --version $(ARC_VERSION) \
+	echo "== arc: CRDs, then helm upgrade --install (chart $(ARC_VERSION))"; \
+	tmp=$$(mktemp -d) && trap 'rm -rf "$$tmp"' EXIT && \
+	$(HELM) pull $(ARC_CHART)/gha-runner-scale-set-controller --version $(ARC_VERSION) --destination "$$tmp" && \
+	chart=$$(ls "$$tmp"/*.tgz) && \
+	$(HELM) show crds "$$chart" > "$$tmp/crds.yaml" && \
+	$(KUBECTL) apply --server-side --force-conflicts -f "$$tmp/crds.yaml" >/dev/null && \
+	$(HELM) upgrade --install arc "$$chart" \
 	  --namespace arc-systems --create-namespace -f infrastructure/arc/controller-values.yaml --wait --timeout 5m
 
 ## hub-mirror: the Docker Hub pull-through cache the runners' dind uses (infrastructure/hub-mirror).
@@ -199,12 +206,30 @@ runner-node:
 runners: config-check runners-lint runner-node fork-approval
 	@$(KUBECTL) -n arc-systems get deploy -l app.kubernetes.io/part-of=gha-rs-controller -o name 2>/dev/null | grep -q . || { echo "the runner controller is not installed: run make arc first (or, if a Flux HelmRelease owns arc, let Flux install it)"; exit 1; }
 	@$(KUBECTL) -n $(RUNNER_NS) get secret github-app >/dev/null 2>&1 || { echo "secret $(RUNNER_NS)/github-app is missing: create it as README.md, CI runners, describes"; exit 1; }
+	@# A controller deletes every scale set on another chart major.minor (README, "Upgrading ARC"),
+	@# so the sets follow a controller on this one, never lead it.
+	@c=$$($(KUBECTL) -n arc-systems get deploy -l app.kubernetes.io/part-of=gha-rs-controller -o go-template='{{range .items}}{{index .metadata.labels "app.kubernetes.io/version"}} {{end}}') || exit 1; \
+	  case " $$c" in *" $(basename $(ARC_VERSION))."*) ;; *) echo "the runner controller runs chart $$c- not $(basename $(ARC_VERSION)).x: run make arc first"; exit 1;; esac; \
+	  ds=$$($(KUBECTL) -n arc-systems get deploy -l app.kubernetes.io/part-of=gha-rs-controller -o name) || exit 1; \
+	  for d in $$ds; do \
+	    $(KUBECTL) -n arc-systems rollout status $$d --timeout=120s >/dev/null || { echo "the runner controller's rollout has not finished, so the old one may still run: make arc again"; exit 1; }; \
+	  done
+	@# An upgrade cannot cancel a deletion: a set on another major.minor, which the controller is
+	@# about to delete or is deleting, is waited for until it is gone, then installed again.
 	@$(FLUX_OWNED); for r in $(REPOS); do \
 	  case "$$owned" in *" runners-$$r "*) echo "== $$r: owned by a Flux HelmRelease, skipped (change it in git)"; continue;; esac; \
-	  echo "== $$r"; \
+	  echo "== $$r"; s=$(RUNNER_PREFIX)-$$r; n=0; \
+	  while st=$$($(KUBECTL) -n $(RUNNER_NS) get autoscalingrunnersets.actions.github.com $$s --ignore-not-found -o go-template='{{if .metadata.deletionTimestamp}}deleting{{else}}{{index .metadata.labels "app.kubernetes.io/version"}}{{end}}') || exit 1; \
+	        case "$$st" in "") false;; deleting) true;; *) test "$${st%.*}" != "$(basename $(ARC_VERSION))";; esac; do \
+	    test $$n -eq 0 && echo "   waiting for $$s ($$st) to be deleted by the controller"; \
+	    n=$$((n+1)); test $$n -le 90 || { echo "$$s is still there after 3 minutes (a runner with a running job keeps it): run make runners again once it is gone"; exit 1; }; \
+	    sleep 2; \
+	  done; \
 	  $(HELM) upgrade --install runners-$$r $(ARC_CHART)/gha-runner-scale-set --version $(ARC_VERSION) \
 	    --namespace $(RUNNER_NS) -f runners/values.yaml --set githubConfigUrl=https://github.com/$(GITHUB_OWNER)/$$r \
-	    --set runnerScaleSetName=$(RUNNER_PREFIX)-$$r || exit 1; \
+	    --set runnerScaleSetName=$$s || exit 1; \
+	  st=$$($(KUBECTL) -n $(RUNNER_NS) get autoscalingrunnersets.actions.github.com $$s --ignore-not-found -o go-template='{{if .metadata.deletionTimestamp}}deleting{{else}}ok{{end}}') || exit 1; \
+	  test "$$st" = ok || { echo "$$s is missing after the upgrade (deleted meanwhile): run make runners again"; exit 1; }; \
 	done
 
 ## fork-approval: hold every fork pull request's workflow run in PUBLIC_REPOS until the owner
