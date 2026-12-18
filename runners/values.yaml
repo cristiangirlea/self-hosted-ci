@@ -22,7 +22,7 @@ minRunners: 0
 maxRunners: 1
 
 # The pod is spelled out instead of `containerMode: dind`, which renders the same spec but gives
-# no way to pin the Docker daemon's image or cap its memory. It is the chart 0.14.2 dind spec plus
+# no way to pin the Docker daemon's image or cap its memory. It is the chart 0.15.1 dind spec plus
 # those two changes, a node of its own, and the runner image from runners/image.
 #
 # Both images are pinned by digest as well as tag. Any job may push to the cluster's registry

@@ -108,10 +108,11 @@ spec:
   targetNamespace: arc-systems
   storageNamespace: arc-systems       # where Helm keeps the release; must match, or Flux installs a second one
   install: {createNamespace: true}
+  upgrade: {crds: CreateReplace}      # Helm never upgrades CRDs by default; a chart bump can change them (0.15 did)
   chart:
     spec:
       chart: gha-runner-scale-set-controller
-      version: 0.14.2
+      version: 0.15.1
       sourceRef: {kind: HelmRepository, name: arc}
   valuesFrom:
     - {kind: ConfigMap, name: arc-controller-values, valuesKey: values.yaml}
@@ -129,7 +130,7 @@ spec:
   chart:
     spec:
       chart: gha-runner-scale-set
-      version: 0.14.2
+      version: 0.15.1
       sourceRef: {kind: HelmRepository, name: arc}
   valuesFrom:
     - {kind: ConfigMap, name: runner-scale-set-values, valuesKey: values.yaml}
@@ -149,6 +150,33 @@ upgrades a release as soon as a value changes, not at its next interval. `make r
 and GitHub, not on Kubernetes objects Flux could own; on a fresh cluster run `make runner-node`
 before the scale sets and the Docker Hub cache, or the runner pods have nowhere to go and the
 cache's volume may be tied to the runner node.
+
+### Upgrading ARC
+
+The controller and the scale sets run one chart version, `ARC_VERSION`. A controller **deletes**
+every scale set whose chart has another major.minor: its listener goes at once, so it takes no new
+job; a runner in the middle of a job keeps its pod until the job ends; then the set is unregistered
+on GitHub and gone until a Helm upgrade (or Flux's drift detection) creates it again on the new
+version. An upgrade cannot cancel a deletion that is under way.
+
+So upgrade when no job runs, the controller first and then every scale set: `make arc`, then `make
+runners`. `make runners` stops while the controller is on another major.minor than `ARC_VERSION`,
+waits (up to 3 minutes) for each of its sets that is still on the old one to be deleted, installs it
+again, and stops if a set is missing afterwards; run it again in either case. `make runners-status`
+then shows every set.
+
+With Flux, move both HelmReleases' chart versions in one change. A set upgraded while it was being
+deleted comes back at its next reconcile when its HelmRelease has drift detection (`driftDetection:
+{mode: enabled}`); without it, `flux reconcile helmrelease <name> --force`.
+
+`make arc` applies the new chart's CRDs before the controller; with Flux, `upgrade.crds:
+CreateReplace` on the controller's HelmRelease does it. A second controller beside the old one is
+not a way to test first: the scale-set chart refuses to mix a cluster-wide controller with
+single-namespace ones.
+
+If the controller's rollout fails after the CRDs moved, check which controller runs (`kubectl
+--context k3d-lab -n arc-systems get deploy,pods`), fix the cause and run `make arc` again.
+`make runners` stops until the controller on the new version has finished rolling out.
 
 ### Actions come from the image
 
