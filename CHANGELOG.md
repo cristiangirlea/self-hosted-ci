@@ -5,6 +5,12 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-19
+
+### Changed
+
+- Runners: ARC charts 0.15.1. `make arc` applies the new chart's CRDs before the controller, and `make runners` waits until the new controller has rolled out and each scale set on the old chart is gone before it installs it again; the README's "Upgrading ARC" section gives the order (#22)
+
 ## [0.1.9] - 2026-12-08
 
 ### Changed
@@ -60,7 +66,8 @@ Internal changes only: 1 merged pull request.
 
 1 commit, without pull requests: [the history](https://github.com/cristiangirlea/self-hosted-ci/commits/v0.1.0).
 
-[Unreleased]: https://github.com/cristiangirlea/self-hosted-ci/compare/v0.1.9...HEAD
+[Unreleased]: https://github.com/cristiangirlea/self-hosted-ci/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/cristiangirlea/self-hosted-ci/compare/v0.1.9...v0.2.0
 [0.1.9]: https://github.com/cristiangirlea/self-hosted-ci/compare/v0.1.8...v0.1.9
 [0.1.8]: https://github.com/cristiangirlea/self-hosted-ci/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/cristiangirlea/self-hosted-ci/compare/v0.1.6...v0.1.7
